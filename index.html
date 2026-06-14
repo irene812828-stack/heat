@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>제로에너지 룸 단열 시뮬레이터</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts (Noto Sans KR) -->
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Noto Sans KR', sans-serif;
+    }
+    @keyframes dash {
+      to {
+        stroke-dashoffset: -20;
+      }
+    }
+    .animate-dash {
+      animation: dash 1.5s linear infinite;
+    }
+    .animate-dash-fast {
+      animation: dash 0.8s linear infinite;
+    }
+    .animate-dash-reverse {
+      animation: dash 1.5s linear infinite reverse;
+    }
+    .animate-ping-slow {
+      animation: ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+    }
+    @keyframes ping {
+      75%, 100% {
+        transform: scale(1.5);
+        opacity: 0;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 p-4 md:p-8">
+
+  <div class="max-w-6xl mx-auto space-y-6">
+    
+    <!-- 헤더 -->
+    <header class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 flex flex-col md:flex-row items-center justify-between">
+      <div>
+        <h1 class="text-2xl md:text-3xl font-bold text-slate-800 flex items-center gap-2">
+          <!-- Shield Icon -->
+          <svg class="w-8 h-8 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path>
+          </svg>
+          제로에너지 룸 단열 시뮬레이터
+        </h1>
+        <p class="text-slate-500 mt-2">단열재와 창호를 변경하며 열의 이동(전도, 대류, 복사)을 제어해보세요.</p>
+      </div>
+      <div class="mt-4 md:mt-0 flex gap-4 bg-slate-100 p-2 rounded-xl">
+        <button id="btn-toggle-sim" class="px-6 py-2 rounded-lg font-bold text-white transition-colors bg-red-500 hover:bg-red-600">
+          시뮬레이션 정지
+        </button>
+      </div>
+    </header>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      
+      <!-- 왼쪽: 시뮬레이션 캔버스 -->
+      <div class="lg:col-span-7 space-y-4">
+        
+        <!-- 시각화 필터 컨트롤 -->
+        <div class="flex flex-wrap gap-2 justify-center bg-white p-3 rounded-xl shadow-sm border border-slate-100">
+          <span class="flex items-center gap-2 text-slate-600 font-medium mr-2">
+            <!-- Eye Icon -->
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+            열 이동 보기:
+          </span>
+          
+          <button id="filter-conduction" class="px-3 py-1.5 rounded-full text-sm font-bold border-2 transition-all flex items-center gap-1 cursor-pointer bg-red-100 text-red-700 border-red-300">
+            전도 (Conduction)
+          </button>
+          <button id="filter-convection" class="px-3 py-1.5 rounded-full text-sm font-bold border-2 transition-all flex items-center gap-1 cursor-pointer bg-blue-100 text-blue-700 border-blue-300">
+            대류 (Convection)
+          </button>
+          <button id="filter-radiation" class="px-3 py-1.5 rounded-full text-sm font-bold border-2 transition-all flex items-center gap-1 cursor-pointer bg-orange-100 text-orange-700 border-orange-300">
+            복사 (Radiation)
+          </button>
+        </div>
+
+        <!-- 메인 룸 컨테이너 -->
+        <div class="relative w-full aspect-video bg-sky-100 rounded-3xl overflow-hidden border-4 border-slate-300 shadow-inner" style="background: linear-gradient(to bottom, #bae6fd, #e0f2fe);">
+          
+          <!-- 외부 환경 (눈/바람) -->
+          <div class="absolute top-4 left-4 text-sky-800 flex flex-col items-center z-10">
+            <!-- Wind Icon -->
+            <svg class="w-8 h-8 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+            <span class="font-bold font-mono bg-white/70 px-2 py-1 rounded-md mt-1">-10°C</span>
+            <span class="text-xs font-bold">외부</span>
+          </div>
+
+          <!-- 실내 공간 -->
+          <div id="room-box" class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-3/4 h-3/4 rounded-sm border-b-8 border-l-8 border-r-8 transition-all duration-500 ease-in-out flex items-end justify-center pb-4" style="background-color: rgba(150, 200, 250, 0.2); border-color: #cbd5e1; border-width: 8px;">
+            
+            <!-- 실내 온도계 -->
+            <div class="absolute top-4 right-4 flex flex-col items-center z-10">
+              <div class="bg-white p-2 rounded-xl shadow-md border border-slate-200 flex flex-col items-center min-w-[90px]">
+                <!-- Thermometer Icon -->
+                <svg class="w-6 h-6 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                <span id="txt-indoor-temp" class="text-2xl font-black font-mono mt-1 text-slate-800">5.0°C</span>
+                <span class="text-xs text-slate-500">실내 온도</span>
+              </div>
+            </div>
+
+            <!-- 창문 -->
+            <div id="window-element" class="absolute top-10 right-[-8px] w-2 h-1/2 bg-blue-200/50 border-y-4 border-l-4 border-slate-400 transition-all duration-300">
+              <!-- 커튼 -->
+              <div id="curtain-element" class="hidden absolute top-0 right-full w-8 h-full bg-slate-700/80 rounded-l-md transform origin-top skew-y-2 opacity-90 shadow-lg border-l-2 border-slate-600 flex items-center justify-center">
+              </div>
+            </div>
+
+            <!-- 난방기 -->
+            <div id="heater-element" class="relative w-20 h-24 bg-slate-200 rounded-t-xl border-2 border-slate-300 flex items-center justify-center transition-all">
+              <div class="absolute bottom-2 w-16 h-2 bg-slate-800 rounded-full"></div>
+              <div class="absolute top-2 w-16 h-2 bg-slate-800 rounded-full"></div>
+              <!-- Flame Icon (Hidden initially) -->
+              <svg id="heater-flame" class="hidden w-10 h-10 text-orange-500 animate-bounce" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+            </div>
+
+            <!-- 카펫 -->
+            <div id="rug-element" class="hidden absolute bottom-0 left-10 right-10 h-3 bg-amber-700/80 rounded-t-md transform translate-y-[8px] transition-all"></div>
+
+            <!-- --- 애니메이션 오버레이 (SVG 물리 엔진 시각화) --- -->
+            <svg class="absolute inset-0 w-full h-full pointer-events-none" style="overflow: visible;">
+              <defs>
+                <marker id="arrow-red" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 0 L 10 5 L 0 10 z" fill="#ef4444" />
+                </marker>
+                <marker id="arrow-blue" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                  <path d="M 0 0 L 10 5 L 0 10 z" fill="#3b82f6" />
+                </marker>
+              </defs>
+
+              <!-- 전도 (Conduction) -->
+              <g id="svg-conduction">
+                <!-- 벽 전도 -->
+                <g id="svg-wall-conduction" class="transition-opacity duration-500">
+                  <line x1="20%" y1="0" x2="20%" y2="-30" stroke="#ef4444" stroke-width="4" stroke-dasharray="5,5" marker-end="url(#arrow-red)" class="animate-dash" />
+                  <line x1="-10" y1="50%" x2="-40" y2="50%" stroke="#ef4444" stroke-width="4" stroke-dasharray="5,5" marker-end="url(#arrow-red)" class="animate-dash" />
+                </g>
+                <!-- 창문 전도 -->
+                <g id="svg-window-conduction" class="transition-opacity duration-500">
+                  <line x1="100%" y1="40%" x2="calc(100% + 40px)" y2="40%" stroke="#ef4444" stroke-width="5" stroke-dasharray="6,6" marker-end="url(#arrow-red)" class="animate-dash-fast" />
+                </g>
+              </g>
+
+              <!-- 대류 (Convection) -->
+              <g id="svg-convection-heater" class="hidden opacity-80">
+                <!-- 뜨거운 공기 상승 -->
+                <path d="M 180 200 C 120 150, 120 80, 180 30" fill="none" stroke="#ef4444" stroke-width="3" marker-end="url(#arrow-red)" class="animate-dash" stroke-dasharray="10,10" />
+                <!-- 차가운 공기 하강 (창문쪽) -->
+                <path d="M 320 50 C 360 100, 360 180, 280 220" fill="none" stroke="#3b82f6" stroke-width="3" marker-end="url(#arrow-blue)" class="animate-dash" stroke-dasharray="10,10" />
+              </g>
+
+              <!-- 틈새 대류 (창문) -->
+              <path id="svg-convection-leak" d="M 100% 30% Q 80% 30% 70% 50%" fill="none" stroke="#3b82f6" stroke-width="3" stroke-dasharray="4,4" marker-end="url(#arrow-blue)" class="animate-dash" />
+
+              <!-- 복사 (Radiation) -->
+              <g id="svg-radiation" class="opacity-60">
+                <!-- 난방기 복사열 파동 (중심점: 난방기 근처) -->
+                <circle id="rad-circle-1" cx="50%" cy="80%" r="50" fill="none" stroke="#f97316" stroke-width="2" class="hidden animate-ping-slow" />
+                <circle id="rad-circle-2" cx="50%" cy="80%" r="90" fill="none" stroke="#f97316" stroke-width="1" class="hidden animate-ping-slow" style="animation-delay: 0.5s;" />
+                
+                <!-- 태양광 유입 -->
+                <g id="svg-sun-radiation" class="transition-opacity duration-500">
+                  <line x1="120%" y1="-20%" x2="80%" y2="20%" stroke="#fbbf24" stroke-width="4" stroke-dasharray="8,8" class="animate-dash-reverse" />
+                </g>
+              </g>
+            </svg>
+
+          </div>
+        </div>
+
+        <!-- 에너지 효율 대시보드 -->
+        <div class="bg-white rounded-xl p-5 shadow-sm border border-slate-100 flex items-center justify-between">
+          <div>
+            <h3 class="text-sm font-bold text-slate-500 uppercase tracking-wider">종합 에너지 효율</h3>
+            <div class="flex items-center gap-3 mt-1">
+              <div id="grade-badge" class="w-12 h-12 rounded-full flex items-center justify-center text-white font-black text-xl bg-red-500">
+                5
+              </div>
+              <div class="flex flex-col">
+                <span id="txt-heat-loss" class="text-slate-800 font-bold text-lg">열 손실률: 5.00 W/m²K</span>
+                <span class="text-slate-500 text-sm">수치가 낮을수록 단열 성능이 우수합니다.</span>
+              </div>
+            </div>
+          </div>
+          
+          <!-- 미니 게이지 -->
+          <div class="w-1/3 max-w-[200px]">
+            <div class="h-4 w-full bg-slate-200 rounded-full overflow-hidden flex relative">
+              <div class="h-full bg-emerald-500 w-[20%]"></div>
+              <div class="h-full bg-green-500 w-[20%]"></div>
+              <div class="h-full bg-yellow-500 w-[20%]"></div>
+              <div class="h-full bg-orange-500 w-[20%]"></div>
+              <div class="h-full bg-red-500 w-[20%]"></div>
+              <!-- 게이지 포인터 지시자 -->
+              <div id="gauge-indicator" class="absolute top-0 bottom-0 w-1.5 bg-slate-900 border border-white transition-all duration-300" style="left: 90%;"></div>
+            </div>
+            <div class="flex justify-between text-xs font-bold text-slate-400 mt-1">
+              <span>고효율</span>
+              <span>저효율</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- 오른쪽: 컨트롤 패널 -->
+      <div class="lg:col-span-5 space-y-4">
+        
+        <!-- 난방 컨트롤 -->
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+              <!-- Flame Icon -->
+              <svg class="w-5 h-5 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+              난방기 제어
+            </h2>
+            <label class="relative inline-flex items-center cursor-pointer">
+              <input type="checkbox" id="toggle-heater" class="sr-only peer">
+              <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-orange-500"></div>
+            </label>
+          </div>
+          <p class="text-sm text-slate-500 bg-orange-50 p-3 rounded-lg border border-orange-100">
+            난방기를 켜면 <b>대류</b>를 통해 실내 공기가 데워지고, <b>복사열</b>이 발생합니다.
+          </p>
+        </div>
+
+        <!-- 건축 자재 선택 -->
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 space-y-6">
+          
+          <!-- 벽체 -->
+          <div>
+            <h2 class="text-md font-bold text-slate-800 mb-3">벽 단열재 (전도 제어)</h2>
+            <div class="space-y-2">
+              <button onclick="setWall('none')" id="btn-wall-none" class="w-full text-left p-3 rounded-xl border-2 transition-all flex flex-col border-indigo-500 bg-indigo-50 shadow-sm">
+                <div class="flex justify-between items-center w-full">
+                  <span class="font-bold text-indigo-800">단열 없음</span>
+                  <div class="dot w-3 h-3 rounded-full bg-indigo-500"></div>
+                </div>
+                <span class="text-xs mt-1 text-indigo-600">열이 벽을 통해 빠르게 전도됩니다.</span>
+              </button>
+              
+              <button onclick="setWall('standard')" id="btn-wall-standard" class="w-full text-left p-3 rounded-xl border-2 transition-all flex flex-col border-slate-200 hover:border-indigo-100 hover:bg-slate-50">
+                <div class="flex justify-between items-center w-full">
+                  <span class="font-bold text-slate-700">일반 단열재 (EPS)</span>
+                  <div class="dot w-3 h-3 rounded-full bg-indigo-500 hidden"></div>
+                </div>
+                <span class="text-xs mt-1 text-slate-500">표준적인 단열로 전도를 어느 정도 막습니다.</span>
+              </button>
+              
+              <button onclick="setWall('super')" id="btn-wall-super" class="w-full text-left p-3 rounded-xl border-2 transition-all flex flex-col border-slate-200 hover:border-indigo-100 hover:bg-slate-50">
+                <div class="flex justify-between items-center w-full">
+                  <span class="font-bold text-slate-700">고성능 진공단열재</span>
+                  <div class="dot w-3 h-3 rounded-full bg-indigo-500 hidden"></div>
+                </div>
+                <span class="text-xs mt-1 text-slate-500">열 전도를 완벽에 가깝게 차단합니다.</span>
+              </button>
+            </div>
+          </div>
+
+          <hr class="border-slate-100" />
+
+          <!-- 창호 -->
+          <div>
+            <h2 class="text-md font-bold text-slate-800 mb-3">창호 시스템 (전도/대류/복사 제어)</h2>
+            <div class="space-y-2">
+              <button onclick="setWindow('single')" id="btn-window-single" class="w-full text-left p-3 rounded-xl border-2 transition-all flex flex-col border-indigo-500 bg-indigo-50 shadow-sm">
+                <div class="flex justify-between items-center w-full">
+                  <span class="font-bold text-indigo-800">일반 단창</span>
+                  <div class="dot w-3 h-3 rounded-full bg-indigo-500"></div>
+                </div>
+                <span class="text-xs mt-1 text-indigo-600">유리를 통한 전도와 틈새 대류로 열을 뺏깁니다.</span>
+              </button>
+              
+              <button onclick="setWindow('double')" id="btn-window-double" class="w-full text-left p-3 rounded-xl border-2 transition-all flex flex-col border-slate-200 hover:border-indigo-100 hover:bg-slate-50">
+                <div class="flex justify-between items-center w-full">
+                  <span class="font-bold text-slate-700">이중창 (Low-E)</span>
+                  <div class="dot w-3 h-3 rounded-full bg-indigo-500 hidden"></div>
+                </div>
+                <span class="text-xs mt-1 text-slate-500">공기층이 전도를 막고 코팅이 복사열을 반사합니다.</span>
+              </button>
+              
+              <button onclick="setWindow('triple')" id="btn-window-triple" class="w-full text-left p-3 rounded-xl border-2 transition-all flex flex-col border-slate-200 hover:border-indigo-100 hover:bg-slate-50">
+                <div class="flex justify-between items-center w-full">
+                  <span class="font-bold text-slate-700">삼중창 (시스템)</span>
+                  <div class="dot w-3 h-3 rounded-full bg-indigo-500 hidden"></div>
+                </div>
+                <span class="text-xs mt-1 text-slate-500">기밀성이 뛰어나 대류를 막고 전도를 최소화합니다.</span>
+              </button>
+            </div>
+          </div>
+
+          <hr class="border-slate-100" />
+
+          <!-- 인테리어 -->
+          <div>
+            <h2 class="text-md font-bold text-slate-800 mb-3">인테리어 요소 (보조 단열)</h2>
+            <div class="grid grid-cols-2 gap-3">
+              <button id="btn-curtain" class="p-3 rounded-xl border-2 text-left transition-all border-slate-200 hover:border-blue-200">
+                <div class="font-bold text-slate-700">방한 커튼</div>
+                <div class="text-xs text-slate-500 mt-1">창문 복사냉각/대류 차단</div>
+              </button>
+              <button id="btn-rug" class="p-3 rounded-xl border-2 text-left transition-all border-slate-200 hover:border-amber-200">
+                <div class="font-bold text-slate-700">단열 카펫</div>
+                <div class="text-xs text-slate-500 mt-1">바닥 전도열 차단</div>
+              </button>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    // --- 시뮬레이션 환경 상수 ---
+    const OUTSIDE_TEMP = -10;
+    const TARGET_TEMP = 22;
+
+    // 단열 성능 기본 데이터
+    const MATERIALS = {
+      wall: {
+        none: { value: 5.0 },
+        standard: { value: 1.5 },
+        super: { value: 0.2 }
+      },
+      window: {
+        single: { value: 5.8 },
+        double: { value: 1.8 },
+        triple: { value: 0.8 }
+      },
+      interior: {
+        curtain: { effect: 0.8 },
+        rug: { effect: 0.9 }
+      }
+    };
+
+    // --- 시뮬레이터 상태 관리 ---
+    let wallType = 'none';
+    let windowType = 'single';
+    let hasCurtain = false;
+    let hasRug = false;
+    let heaterOn = false;
+    
+    let indoorTemp = 5.0;
+    let simRunning = true;
+
+    let showConduction = true;
+    let showConvection = true;
+    let showRadiation = true;
+
+    // --- DOM 요소 바인딩 ---
+    const btnToggleSim = document.getElementById('btn-toggle-sim');
+    const txtIndoorTemp = document.getElementById('txt-indoor-temp');
+    const roomBox = document.getElementById('room-box');
+    const windowElement = document.getElementById('window-element');
+    const curtainElement = document.getElementById('curtain-element');
+    const heaterElement = document.getElementById('heater-element');
+    const heaterFlame = document.getElementById('heater-flame');
+    const rugElement = document.getElementById('rug-element');
+    const toggleHeater = document.getElementById('toggle-heater');
+
+    const btnCurtain = document.getElementById('btn-curtain');
+    const btnRug = document.getElementById('btn-rug');
+
+    const filterConduction = document.getElementById('filter-conduction');
+    const filterConvection = document.getElementById('filter-convection');
+    const filterRadiation = document.getElementById('filter-radiation');
+
+    // SVG 애니메이션 레이어
+    const svgConduction = document.getElementById('svg-conduction');
+    const svgWallConduction = document.getElementById('svg-wall-conduction');
+    const svgWindowConduction = document.getElementById('svg-window-conduction');
+    const svgConvectionHeater = document.getElementById('svg-convection-heater');
+    const svgConvectionLeak = document.getElementById('svg-convection-leak');
+    const svgSunRadiation = document.getElementById('svg-sun-radiation');
+    const radCircle1 = document.getElementById('rad-circle-1');
+    const radCircle2 = document.getElementById('rad-circle-2');
+
+    // 효율 및 계측
+    const txtHeatLoss = document.getElementById('txt-heat-loss');
+    const gradeBadge = document.getElementById('grade-badge');
+    const gaugeIndicator = document.getElementById('gauge-indicator');
+
+    // --- 상태 변경 함수 ---
+    function setWall(type) {
+      wallType = type;
+      updateUI();
+    }
+
+    function setWindow(type) {
+      windowType = type;
+      updateUI();
+    }
+
+    // --- 종합 열 손실률 계산 ---
+    function calculateHeatLoss() {
+      let loss = (MATERIALS.wall[wallType].value * 0.6) + (MATERIALS.window[windowType].value * 0.4);
+      if (hasCurtain) loss *= MATERIALS.interior.curtain.effect;
+      if (hasRug) loss *= MATERIALS.interior.rug.effect;
+      return loss;
+    }
+
+    // --- 에너지 등급 가공 ---
+    function getEnergyGrade(loss) {
+      if (loss < 0.6) return { grade: '1', bg: 'bg-emerald-500', percent: 10 };
+      if (loss < 1.5) return { grade: '2', bg: 'bg-green-500', percent: 30 };
+      if (loss < 3.0) return { grade: '3', bg: 'bg-yellow-500', percent: 50 };
+      if (loss < 4.5) return { grade: '4', bg: 'bg-orange-500', percent: 70 };
+      return { grade: '5', bg: 'bg-red-500', percent: 90 };
+    }
+
+    // --- 화면 업데이트 반영 ---
+    function updateUI() {
+      // 1. 벽체 버튼 토글 상태 갱신
+      ['none', 'standard', 'super'].forEach(type => {
+        const btn = document.getElementById(`btn-wall-${type}`);
+        const dot = btn.querySelector('.dot');
+        if (wallType === type) {
+          btn.className = "w-full text-left p-3 rounded-xl border-2 transition-all flex flex-col border-indigo-500 bg-indigo-50 shadow-sm";
+          btn.querySelector('span').className = "font-bold text-indigo-800";
+          dot.classList.remove('hidden');
+        } else {
+          btn.className = "w-full text-left p-3 rounded-xl border-2 transition-all flex flex-col border-slate-200 hover:border-indigo-100 hover:bg-slate-50";
+          btn.querySelector('span').className = "font-bold text-slate-700";
+          dot.classList.add('hidden');
+        }
+      });
+
+      // 2. 창호 버튼 토글 상태 갱신
+      ['single', 'double', 'triple'].forEach(type => {
+        const btn = document.getElementById(`btn-window-${type}`);
+        const dot = btn.querySelector('.dot');
+        if (windowType === type) {
+          btn.className = "w-full text-left p-3 rounded-xl border-2 transition-all flex flex-col border-indigo-500 bg-indigo-50 shadow-sm";
+          btn.querySelector('span').className = "font-bold text-indigo-800";
+          dot.classList.remove('hidden');
+        } else {
+          btn.className = "w-full text-left p-3 rounded-xl border-2 transition-all flex flex-col border-slate-200 hover:border-indigo-100 hover:bg-slate-50";
+          btn.querySelector('span').className = "font-bold text-slate-700";
+          dot.classList.add('hidden');
+        }
+      });
+
+      // 3. 인테리어 (커튼 & 카펫) 상태 갱신
+      if (hasCurtain) {
+        btnCurtain.className = "p-3 rounded-xl border-2 text-left transition-all border-blue-500 bg-blue-50";
+        curtainElement.classList.remove('hidden');
+      } else {
+        btnCurtain.className = "p-3 rounded-xl border-2 text-left transition-all border-slate-200 hover:border-blue-200";
+        curtainElement.classList.add('hidden');
+      }
+
+      if (hasRug) {
+        btnRug.className = "p-3 rounded-xl border-2 text-left transition-all border-amber-500 bg-amber-50";
+        rugElement.classList.remove('hidden');
+      } else {
+        btnRug.className = "p-3 rounded-xl border-2 text-left transition-all border-slate-200 hover:border-amber-200";
+        rugElement.classList.add('hidden');
+      }
+
+      // 4. 벽체 두께 시각화 반영
+      let borderWidth = "8px";
+      let borderColor = "#cbd5e1";
+      if (wallType === 'standard') {
+        borderWidth = "16px";
+        borderColor = "#94a3b8";
+      } else if (wallType === 'super') {
+        borderWidth = "24px";
+        borderColor = "#334155";
+      }
+      roomBox.style.borderWidth = borderWidth;
+      roomBox.style.borderColor = borderColor;
+
+      // 5. 창 두께 & 위치 시각화 반영
+      let windowLeftWidth = "4px";
+      let windowBg = "rgba(191, 219, 254, 0.4)";
+      if (windowType === 'double') {
+        windowLeftWidth = "8px";
+        windowBg = "rgba(147, 197, 253, 0.6)";
+      } else if (windowType === 'triple') {
+        windowLeftWidth = "14px";
+        windowBg = "rgba(96, 165, 250, 0.8)";
+      }
+      windowElement.style.borderLeftWidth = windowLeftWidth;
+      windowElement.style.backgroundColor = windowBg;
+
+      const rightOffset = wallType === 'none' ? '-8px' : wallType === 'standard' ? '-16px' : '-24px';
+      windowElement.style.right = rightOffset;
+
+      // 카펫의 오프셋도 벽 두께에 맞춰 보정
+      const rugOffset = wallType === 'none' ? '8px' : wallType === 'standard' ? '16px' : '24px';
+      rugElement.style.transform = `translateY(${rugOffset})`;
+
+      // 6. 히터 가동 상태 반영
+      if (heaterOn) {
+        heaterFlame.classList.remove('hidden');
+        heaterElement.classList.add('shadow-[0_0_20px_rgba(239,68,68,0.5)]');
+        if (showConvection) svgConvectionHeater.classList.remove('hidden');
+        if (showRadiation) {
+          radCircle1.classList.remove('hidden');
+          radCircle2.classList.remove('hidden');
+        }
+      } else {
+        heaterFlame.classList.add('hidden');
+        heaterElement.classList.remove('shadow-[0_0_20px_rgba(239,68,68,0.5)]');
+        svgConvectionHeater.classList.add('hidden');
+        radCircle1.classList.add('hidden');
+        radCircle2.classList.add('hidden');
+      }
+
+      // 7. 열 손실 데이터 & 등급 산정
+      const loss = calculateHeatLoss();
+      txtHeatLoss.innerText = `열 손실률: ${loss.toFixed(2)} W/m²K`;
+      const gradeInfo = getEnergyGrade(loss);
+      
+      gradeBadge.innerText = gradeInfo.grade;
+      gradeBadge.className = `w-12 h-12 rounded-full flex items-center justify-center text-white font-black text-xl transition-colors duration-300 ${gradeInfo.bg}`;
+      gaugeIndicator.style.left = `${gradeInfo.percent}%`;
+
+      // 8. 필터 토글에 따른 SVG 활성화 여부
+      // 전도
+      if (showConduction) {
+        svgConduction.classList.remove('hidden');
+        // 전도 강도 조절
+        svgWallConduction.style.opacity = wallType === 'super' ? '0.1' : wallType === 'standard' ? '0.5' : '1';
+        svgWindowConduction.style.opacity = windowType === 'triple' ? '0.1' : windowType === 'double' ? '0.4' : '1';
+      } else {
+        svgConduction.classList.add('hidden');
+      }
+
+      // 대류
+      if (showConvection) {
+        if (windowType === 'single' && !hasCurtain) {
+          svgConvectionLeak.classList.remove('hidden');
+        } else {
+          svgConvectionLeak.classList.add('hidden');
+        }
+        if (heaterOn) svgConvectionHeater.classList.remove('hidden');
+      } else {
+        svgConvectionLeak.classList.add('hidden');
+        svgConvectionHeater.classList.add('hidden');
+      }
+
+      // 복사
+      if (showRadiation) {
+        if (!hasCurtain) {
+          svgSunRadiation.classList.remove('hidden');
+          svgSunRadiation.style.opacity = windowType === 'single' ? '0.7' : '0.2';
+        } else {
+          svgSunRadiation.classList.add('hidden');
+        }
+        if (heaterOn) {
+          radCircle1.classList.remove('hidden');
+          radCircle2.classList.remove('hidden');
+        }
+      } else {
+        svgSunRadiation.classList.add('hidden');
+        radCircle1.classList.add('hidden');
+        radCircle2.classList.add('hidden');
+      }
+    }
+
+    // --- 배경색 갱신 (온도 변화 기반) ---
+    function updateRoomBg() {
+      const ratio = Math.max(0, Math.min(1, (indoorTemp - OUTSIDE_TEMP) / (30 - OUTSIDE_TEMP)));
+      const r = Math.round(150 + (105 * ratio));
+      const g = Math.round(200 - (100 * ratio));
+      const b = Math.round(250 - (200 * ratio));
+      roomBox.style.backgroundColor = `rgba(${r}, ${g}, ${b}, 0.25)`;
+    }
+
+    // --- 이벤트 리스너 추가 ---
+    btnCurtain.addEventListener('click', () => {
+      hasCurtain = !hasCurtain;
+      updateUI();
+    });
+
+    btnRug.addEventListener('click', () => {
+      hasRug = !hasRug;
+      updateUI();
+    });
+
+    toggleHeater.addEventListener('change', (e) => {
+      heaterOn = e.target.checked;
+      updateUI();
+    });
+
+    btnToggleSim.addEventListener('click', () => {
+      simRunning = !simRunning;
+      if (simRunning) {
+        btnToggleSim.innerText = '시뮬레이션 정지';
+        btnToggleSim.className = 'px-6 py-2 rounded-lg font-bold text-white transition-colors bg-red-500 hover:bg-red-600';
+      } else {
+        btnToggleSim.innerText = '시뮬레이션 시작';
+        btnToggleSim.className = 'px-6 py-2 rounded-lg font-bold text-white transition-colors bg-emerald-500 hover:bg-emerald-600';
+      }
+    });
+
+    // 필터 단추들
+    filterConduction.addEventListener('click', () => {
+      showConduction = !showConduction;
+      if (showConduction) {
+        filterConduction.className = "px-3 py-1.5 rounded-full text-sm font-bold border-2 transition-all flex items-center gap-1 cursor-pointer bg-red-100 text-red-700 border-red-300";
+      } else {
+        filterConduction.className = "px-3 py-1.5 rounded-full text-sm font-bold border-2 transition-all flex items-center gap-1 cursor-pointer bg-slate-100 text-slate-400 border-slate-200 opacity-50 grayscale hover:grayscale-0";
+      }
+      updateUI();
+    });
+
+    filterConvection.addEventListener('click', () => {
+      showConvection = !showConvection;
+      if (showConvection) {
+        filterConvection.className = "px-3 py-1.5 rounded-full text-sm font-bold border-2 transition-all flex items-center gap-1 cursor-pointer bg-blue-100 text-blue-700 border-blue-300";
+      } else {
+        filterConvection.className = "px-3 py-1.5 rounded-full text-sm font-bold border-2 transition-all flex items-center gap-1 cursor-pointer bg-slate-100 text-slate-400 border-slate-200 opacity-50 grayscale hover:grayscale-0";
+      }
+      updateUI();
+    });
+
+    filterRadiation.addEventListener('click', () => {
+      showRadiation = !showRadiation;
+      if (showRadiation) {
+        filterRadiation.className = "px-3 py-1.5 rounded-full text-sm font-bold border-2 transition-all flex items-center gap-1 cursor-pointer bg-orange-100 text-orange-700 border-orange-300";
+      } else {
+        filterRadiation.className = "px-3 py-1.5 rounded-full text-sm font-bold border-2 transition-all flex items-center gap-1 cursor-pointer bg-slate-100 text-slate-400 border-slate-200 opacity-50 grayscale hover:grayscale-0";
+      }
+      updateUI();
+    });
+
+    // --- 시뮬레이션 루프 실행 ---
+    setInterval(() => {
+      if (!simRunning) return;
+
+      const loss = calculateHeatLoss();
+      // 온도차에 비례한 실시간 에너지 감소율
+      const tempDiff = indoorTemp - OUTSIDE_TEMP;
+      const lossPerTick = tempDiff * loss * 0.01;
+      
+      // 히터 기동 시 열량 공급
+      const gainPerTick = heaterOn ? 1.5 : 0;
+
+      indoorTemp = indoorTemp + gainPerTick - lossPerTick;
+
+      // 온도 한계 범위 지정
+      if (indoorTemp < OUTSIDE_TEMP) indoorTemp = OUTSIDE_TEMP;
+      if (indoorTemp > 30) indoorTemp = 30;
+
+      txtIndoorTemp.innerText = `${indoorTemp.toFixed(1)}°C`;
+      updateRoomBg();
+    }, 500);
+
+    // 최초 UI 드로잉 실행
+    updateUI();
+    updateRoomBg();
+  </script>
+</body>
+</html>
